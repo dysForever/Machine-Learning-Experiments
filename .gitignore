@@ -1,0 +1,64 @@
+# Local Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Frontend dependencies and build outputs
+node_modules/
+/src/frontend/dist/
+/src/frontend/coverage/
+
+# Machine-local settings and logs
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+/.aws/
+/.codex/
+/.agents/
+
+# Local data and generated splits; keep only the scaffold and optional instructions
+/data/*
+!/data/.gitkeep
+!/data/README.md
+
+# All experiment outputs stay local
+/result/*
+!/result/.gitkeep
+*.joblib
+*.pkl
+
+# Presentations, demonstrations and reports stay outside the repository
+/docs/deliverables/
+/docs/reports/
+/docs/presentations/
+/docs/assets/
+/docs/experiment_report.md
+/docs/slides_outline.md
+/docs/demo_script.md
+/docs/*报告*
+/docs/*演示*
+/docs/*汇报*
+*.ppt
+*.pptx
+*.doc
+*.docx
+*.pdf
+*.mp4
+*.mov
+*.avi
+*.webm
+*.mkv
