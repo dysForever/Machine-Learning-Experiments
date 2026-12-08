@@ -5,12 +5,12 @@
 ## 项目目录
 
 ```text
-docs/      开发规范与简短 PR 模板
-tests/     必要检查
-src/       前端、后端、算法、配置与依赖
-result/    本地模型和实验结果，生成文件不进 Git
-data/      本地数据和固定划分，生成文件不进 Git
-README.md  项目入口和运行说明
+docs/          开发规范与简短 PR 模板
+tests/         数据、模型和接口的必要检查
+src/           前端、后端、算法、配置与依赖
+result/        本地模型和实验结果，生成文件不进 Git
+data/          本地数据和固定划分，生成文件不进 Git
+README.md      项目入口和运行说明
 ```
 
 ## 文档入口
@@ -20,34 +20,132 @@ README.md  项目入口和运行说明
 - [人员安排](docs/人员安排.md)：四人职责、算法建议、实验口径和完成标准。
 - [接口文档](docs/接口文档.md)：前后端接口与算法调用。
 
-## 开发与运行约定
+## 环境要求
 
-当前为文档与目录骨架，安装、训练和启动命令在功能实现后由 A 补齐。
+| 用途 | 版本 |
+| --- | --- |
+| Python | 3.12（与 `src/requirements.txt` 中的 scikit-learn 版本配套） |
+| Node.js | 20 及以上，仅前端开发与构建需要 |
+| pnpm | 与 Node 配套的当前版本 |
 
-- 前端位于 `src/frontend/`，后端位于 `src/backend/`，算法位于 `src/ml/`，配置位于 `src/configs/`，Python 依赖位于 `src/requirements.txt`。
-- Python 从仓库根运行并设置 `PYTHONPATH=src`；训练和后端保持相同的 `ml.*` 导入名称。
-- 八模型共用数据划分和预处理。代码生成 `data/split_manifest.json`；离线训练输出 `result/models/`、`result/metrics.json` 和 `result/predictions.csv`。
-- 后端加载本地模型，页面完成样本选择、单模型预测、八模型比较、指标与混淆矩阵展示。
-- GitHub 保留源码、配置、依赖、必要测试与开发说明；数据、模型、实验结果、演示材料和实验报告不提交。演示与报告由负责人保存在仓库外。
-- 通过个人分支自测后创建 PR，可自行合并；使用[简短 PR 模板](docs/pull_request_template.md)，无需强制他人审批。
+模型由 joblib 保存，**训练与服务必须使用同一套 scikit-learn、numpy 版本**，否则可能出现加载告警或预测不一致。
 
-## 离线实验与 C 组自测
-
-在仓库根目录、已安装 `src/requirements.txt` 依赖的 Python 环境中运行：
+## 安装依赖
 
 ```bash
-# 正式八模型训练与汇总，供后端和页面读取
-PYTHONPATH=src python -m ml.run_experiment
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
 
-# C 组四模型独立自测
-PYTHONPATH=src python -m ml.run_c
+python -m pip install -r src/requirements.txt
+python -m pip install -r src/requirements-dev.txt   # 只在运行接口测试时需要
+
+cd src/frontend
+pnpm install
 ```
 
-正式实验生成 `result/models/<model_id>.joblib`、`result/metrics.json` 和
-`result/predictions.csv`，遵循[接口文档](docs/接口文档.md)中的八模型契约。
+## 训练与生成结果（离线，一次即可）
 
-C 组自测使用相同的公共工厂、固定划分、Pipeline 预处理及评估工具，全部产物写入
-`result/group_c/`：四个模型位于 `models/`，局部指标和 1,440 条逐样本预测分别为
-`metrics.json` 和 `predictions.csv`。后端读取正式八模型产物；C 组局部结果用于独立自测。
-调用 `run_group_c(result_dir)` 时，`result_dir` 表示结果根目录，自测产物同样写入其
-`group_c/` 子目录。
+在仓库根目录执行，训练和评估只在此处发生，后端不重新训练：
+
+```bash
+# Windows PowerShell
+$env:PYTHONPATH = "src"
+python -m ml.run_experiment
+
+# macOS / Linux
+PYTHONPATH=src python -m ml.run_experiment
+```
+
+成功后在本地生成（均不进入 Git）：
+
+```text
+result/models/<model_id>.joblib   八个模型
+result/metrics.json               八模型指标、每类指标与混淆矩阵
+result/predictions.csv            360×8 条逐样本预测
+data/split_manifest.json          固定划分的行索引
+```
+
+### C 组四模型自测（可选）
+
+```bash
+# Windows PowerShell
+$env:PYTHONPATH = "src"
+python -m ml.run_c
+```
+
+C 组自测复用同一套公共工厂、固定划分和评估工具，产物写入 `result/group_c/`
+（四个模型、局部 `metrics.json` 与 1,440 条逐样本预测），不会覆盖正式八模型；
+后端始终读取 `result/models/` 与 `result/metrics.json`。
+
+## 启动
+
+### 方式一：开发模式（前后端分离）
+
+```bash
+# 终端 1：后端
+$env:PYTHONPATH = "src"
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+
+# 终端 2：前端
+cd src/frontend
+pnpm dev
+```
+
+打开 <http://127.0.0.1:5173>，页面通过 Vite 代理访问 `/api`。
+
+### 方式二：单端口演示（构建后由后端托管）
+
+```bash
+cd src/frontend
+pnpm build          # 生成 src/frontend/dist
+
+cd ../..
+$env:PYTHONPATH = "src"
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+打开 <http://127.0.0.1:8000>。后端启动时自动加载 `result/models/` 下已训练模型，重启无需重新训练。
+
+## 测试
+
+```bash
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+```
+
+接口检查使用临时目录中的小型模型，不依赖本地训练产物；模型与实验检查会重新训练并核对指标。
+
+## 接口一览
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/models` | 八个模型的编号、显示名与是否已加载 |
+| `GET /api/v1/samples` | 固定测试集 360 条样本 |
+| `POST /api/v1/predict` | 单模型预测，返回类别与单样本耗时 |
+| `POST /api/v1/compare` | 同一输入运行全部八个模型并给出是否一致 |
+| `GET /api/v1/metrics` | 本地 `result/metrics.json` 原样返回 |
+
+字段、校验与错误码见[接口文档](docs/接口文档.md)。
+
+## 页面功能
+
+- 样本选择：按真实标签筛选 360 个测试样本，点选后显示放大像素图。
+- 单模型预测：选择任一已加载模型，显示预测类别与推理耗时。
+- 八模型对比：同一份像素运行八个模型，标出误判与结果是否一致。
+- 指标展示：Accuracy、macro-P/R/F1、训练与推理耗时、每类指标。
+- 混淆矩阵：按模型切换，行是真实类别、列是预测类别。
+
+## 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 页面提示“模型 x/8” | `result/models/` 缺少模型，先执行训练入口 |
+| 指标区提示不可用 | 缺少 `result/metrics.json`，训练后重启后端 |
+| 模型加载告警或结果异常 | 训练与服务环境的 scikit-learn 版本不一致，按 `src/requirements.txt` 重建环境 |
+| 前端 5173 打不开 | 先启动后端 8000，再执行 `pnpm dev`；或改用单端口方式 |
+| 端口被占用 | 换 `--port` 并同步修改 `src/frontend/vite.config.js` 的代理目标 |
+
+演示与实验报告由 B 保存在仓库外；仓库只保留源码、配置、依赖、测试与本文档。
