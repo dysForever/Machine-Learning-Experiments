@@ -1,39 +1,26 @@
-"""运行第一组四模型独立自测，生成供 D 汇总的局部结果。"""
+"""运行 C 组四模型自测，全部产物保存到 result/group_c/。
+
+正式八模型及汇总结果由 ml.run_experiment 生成到 result/。
+"""
 
 import csv
 import json
-from time import perf_counter
+from pathlib import Path
 
-import joblib
 import numpy as np
-from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_fscore_support
 
 from ml.data import ROOT, load_data_split
-from ml.models_c import CLASSIFIERS, create_c_model
-
-
-def score_predictions(y_true, y_pred):
-    labels = list(range(10))
-    p, r, f, support = precision_recall_fscore_support(
-        y_true, y_pred, labels=labels, zero_division=0
-    )
-    return {
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "precision_macro": float(p.mean()), "recall_macro": float(r.mean()),
-        "f1_macro": float(f.mean()),
-        "per_class": [
-            {"label": i, "precision": float(p[i]), "recall": float(r[i]),
-             "f1": float(f[i]), "support": int(support[i])}
-            for i in labels
-        ],
-        "confusion_matrix": confusion_matrix(y_true, y_pred, labels=labels).tolist(),
-    }
+from ml.evaluation import evaluate_model, predict_model, train_model
+from ml.evaluation import score_predictions as score_predictions
+from ml.models_c import CLASSIFIERS
+from ml.persistence import load_model, save_model
 
 
 def run_group_c(result_dir):
+    """在给定结果根目录的 group_c/ 下生成四模型和局部评估文件。"""
     X_train, X_test, y_train, y_test, ids = load_data_split()
-    model_dir = result_dir / "models"
-    output = result_dir / "group_c"
+    output = Path(result_dir) / "group_c"
+    model_dir = output / "models"
     model_dir.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     metrics = {
@@ -42,21 +29,14 @@ def run_group_c(result_dir):
     }
     rows = []
     for model_id in CLASSIFIERS:
-        model = create_c_model(model_id)
-        start = perf_counter()
-        model.fit(X_train, y_train)
-        fit_ms = (perf_counter() - start) * 1000
-        before = model.predict(X_test)
+        model, fit_ms = train_model(model_id, X_train, y_train)
+        before, _ = predict_model(model, X_test)
         path = model_dir / f"{model_id}.joblib"
-        joblib.dump(model, path)
-        loaded = joblib.load(path)
-        start = perf_counter()
-        predicted = loaded.predict(X_test)
-        mean_ms = (perf_counter() - start) * 1000 / len(y_test)
+        save_model(model, path)
+        loaded = load_model(path)
+        record, predicted = evaluate_model(loaded, X_test, y_test)
         np.testing.assert_array_equal(predicted, before)
-        record = score_predictions(y_test, predicted)
-        record.update(model_id=model_id, parameters=model["classifier"].get_params(),
-                      fit_ms=fit_ms, inference_mean_ms=mean_ms)
+        record.update(model_id=model_id, fit_ms=fit_ms)
         metrics["models"].append(record)
         rows.extend(zip(ids, [model_id] * len(ids), y_test, predicted, strict=True))
         print(f"{model_id}: {int(np.sum(predicted == y_test))}/{len(ids)} 正确")

@@ -1,8 +1,7 @@
 """Train and evaluate all eight models on the fixed digits split.
 
 Run offline with one writer and restart the backend after successful output.
-The legacy ml.run_c CLI also writes to result/models, so run its group checks
-in a separate output directory via run_group_c if preserving this experiment.
+The ml.run_c CLI keeps its four-model self-test artifacts under result/group_c/.
 """
 
 import csv
