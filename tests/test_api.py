@@ -128,23 +128,30 @@ class ApiTestCase(unittest.TestCase):
                         client.post("/api/v1/predict", json=body).status_code, 422
                     )
             with self.subTest("缺少 values"):
+                body = {"model_id": "knn"}
                 self.assertEqual(
-                    client.post("/api/v1/predict", json={"model_id": "knn"}).status_code,
-                    422,
+                    client.post("/api/v1/predict", json=body).status_code, 422
                 )
             with self.subTest("多余字段"):
                 body = {"model_id": "knn", "values": values, "extra": 1}
-                self.assertEqual(client.post("/api/v1/predict", json=body).status_code, 422)
+                self.assertEqual(
+                    client.post("/api/v1/predict", json=body).status_code, 422
+                )
             with self.subTest("未登记模型"):
                 body = {"model_id": "unknown", "values": values}
-                self.assertEqual(client.post("/api/v1/predict", json=body).status_code, 404)
+                self.assertEqual(
+                    client.post("/api/v1/predict", json=body).status_code, 404
+                )
 
     def test_compare_runs_all_models(self):
         with self.client() as client:
-            response = client.post("/api/v1/compare", json={"values": self.sample["values"]})
+            response = client.post(
+                "/api/v1/compare", json={"values": self.sample["values"]}
+            )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual([item["model_id"] for item in payload["results"]], list(MODEL_IDS))
+        ids = [item["model_id"] for item in payload["results"]]
+        self.assertEqual(ids, list(MODEL_IDS))
         for item in payload["results"]:
             self.assertIn(item["predicted_label"], range(10))
             self.assertGreaterEqual(item["inference_ms"], 0)
@@ -161,7 +168,8 @@ class ApiTestCase(unittest.TestCase):
 class MissingModelTestCase(unittest.TestCase):
     def test_missing_model_is_reported_not_fatal(self):
         with TemporaryDirectory() as tmp:
-            store = build_store(tmp, model_ids=[mid for mid in MODEL_IDS if mid != "svm"])
+            kept = [mid for mid in MODEL_IDS if mid != "svm"]
+            store = build_store(tmp, model_ids=kept)
             with TestClient(create_app(store)) as client:
                 models = client.get("/api/v1/models").json()["models"]
                 missing = [item for item in models if not item["available"]]
@@ -189,7 +197,8 @@ class MissingModelTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         payload = response.json()
         self.assertEqual(len(payload["results"]), 8)
-        self.assertTrue(all(item["predicted_label"] is None for item in payload["results"]))
+        labels = [item["predicted_label"] for item in payload["results"]]
+        self.assertTrue(all(label is None for label in labels))
         self.assertIsNone(payload["agree"])
 
     def test_metrics_missing_returns_503(self):

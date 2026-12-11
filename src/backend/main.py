@@ -85,7 +85,8 @@ def create_app(store=None):
     def compare(payload: CompareRequest, request: Request):
         results = request.app.state.store.compare(payload.values)
         if all(item["predicted_label"] is None for item in results):
-            return JSONResponse(status_code=503, content={"results": results, "agree": None})
+            payload = {"results": results, "agree": None}
+            return JSONResponse(status_code=503, content=payload)
         labels = {item["predicted_label"] for item in results}
         agree = None if None in labels else len(labels) == 1
         return {"results": results, "agree": agree}
