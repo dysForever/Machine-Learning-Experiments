@@ -20,6 +20,7 @@ const activeModelId = ref('')
 const loading = ref(true)
 const errorMessage = ref('')
 const metricsWarning = ref('')
+let sampleVersion = 0
 
 const availableCount = computed(() => models.value.filter((model) => model.available).length)
 const activeMetrics = computed(
@@ -41,7 +42,7 @@ async function bootstrap() {
     const [modelPayload, samplePayload] = await Promise.all([fetchModels(), fetchSamples()])
     models.value = modelPayload.models
     samples.value = samplePayload.samples
-    selectedSample.value = samples.value[0] ?? null
+    selectSample(samples.value[0] ?? null)
     const firstAvailable = models.value.find((model) => model.available)
     activeModelId.value = firstAvailable?.model_id ?? models.value[0]?.model_id ?? ''
   } catch (error) {
@@ -57,35 +58,46 @@ async function bootstrap() {
 }
 
 function selectSample(sample) {
+  sampleVersion += 1
   selectedSample.value = sample
   prediction.value = null
   comparison.value = null
+  predictionLoading.value = false
+  comparisonLoading.value = false
 }
 
 async function runPredict({ modelId, values }) {
+  const version = sampleVersion
   predictionLoading.value = true
   errorMessage.value = ''
   try {
-    prediction.value = await predict(modelId, values)
+    const result = await predict(modelId, values)
+    if (version === sampleVersion) prediction.value = result
   } catch (error) {
-    prediction.value = null
-    errorMessage.value = error.message
+    if (version === sampleVersion) {
+      prediction.value = null
+      errorMessage.value = error.message
+    }
   } finally {
-    predictionLoading.value = false
+    if (version === sampleVersion) predictionLoading.value = false
   }
 }
 
 async function runCompare(values) {
   if (!values) return
+  const version = sampleVersion
   comparisonLoading.value = true
   errorMessage.value = ''
   try {
-    comparison.value = await compare(values)
+    const result = await compare(values)
+    if (version === sampleVersion) comparison.value = result
   } catch (error) {
-    comparison.value = null
-    errorMessage.value = error.message
+    if (version === sampleVersion) {
+      comparison.value = null
+      errorMessage.value = error.message
+    }
   } finally {
-    comparisonLoading.value = false
+    if (version === sampleVersion) comparisonLoading.value = false
   }
 }
 

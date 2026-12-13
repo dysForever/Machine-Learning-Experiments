@@ -1,11 +1,11 @@
 """FastAPI 应用：加载本地模型、提供预测、对比、样本与指标接口。"""
 
-import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -50,13 +50,27 @@ def create_app(store=None):
         allow_headers=["Content-Type"],
     )
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError):
+        # 原始输入可能包含 NaN 或无穷大，校验响应只返回可序列化的错误信息。
+        detail = [
+            {field: error[field] for field in ("loc", "msg", "type")}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": detail})
+
     @app.get("/api/v1/models", response_model=ModelsResponse)
     def list_models(request: Request):
         return {"models": request.app.state.store.model_infos}
 
     @app.get("/api/v1/samples", response_model=SamplesResponse)
     def list_samples(request: Request):
-        return {"samples": request.app.state.store.samples}
+        samples = request.app.state.store.samples
+        if samples is None:
+            raise HTTPException(
+                status_code=503, detail="本地测试样本不可用，请核对数据和固定划分文件"
+            )
+        return {"samples": samples}
 
     @app.post("/api/v1/predict", response_model=PredictResponse)
     def predict(payload: PredictRequest, request: Request):
@@ -95,9 +109,9 @@ def create_app(store=None):
     def read_metrics(request: Request):
         try:
             return JSONResponse(content=request.app.state.store.read_metrics())
-        except FileNotFoundError as exc:
+        except OSError as exc:
             raise HTTPException(status_code=503, detail="本地指标文件不可用") from exc
-        except json.JSONDecodeError as exc:
+        except ValueError as exc:
             raise HTTPException(status_code=503, detail="本地指标文件无法解析") from exc
 
     # 构建后的前端由同一服务托管，部署时只需启动后端。

@@ -1,6 +1,7 @@
 """启动时加载八个本地模型，并在内存中服务预测与样本请求。"""
 
 import json
+import logging
 from pathlib import Path
 
 from ml.data import ROOT, load_data_split
@@ -12,6 +13,7 @@ MODEL_DIR = ROOT / "result" / "models"
 METRICS_PATH = ROOT / "result" / "metrics.json"
 
 MISSING_MODEL = "模型 {model_id} 尚未加载"
+LOGGER = logging.getLogger(__name__)
 
 
 class ModelStore:
@@ -40,7 +42,11 @@ class ModelStore:
                 self.models[model_id] = model
 
     def _load_samples(self):
-        _, x_test, _, y_test, test_ids = load_data_split()
+        try:
+            _, x_test, _, y_test, test_ids = load_data_split()
+        except (OSError, ValueError) as exc:
+            LOGGER.warning("本地测试样本不可用: %s", exc)
+            return None
         return [
             {
                 "sample_id": sample_id,
@@ -107,4 +113,7 @@ class ModelStore:
 
     def read_metrics(self):
         with self.metrics_path.open(encoding="utf-8") as stream:
-            return json.load(stream)
+            metrics = json.load(stream)
+        if not isinstance(metrics, dict):
+            raise ValueError("指标文件必须包含 JSON 对象")
+        return metrics
