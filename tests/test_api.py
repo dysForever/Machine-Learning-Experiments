@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sklearn.datasets import load_digits
@@ -12,6 +13,7 @@ from sklearn.pipeline import Pipeline
 
 from backend.main import create_app
 from backend.store import ModelStore
+from ml.data import load_data_split
 from ml.persistence import save_model
 from ml.preprocess import make_preprocessor
 from ml.registry import MODEL_IDS, MODEL_NAMES
@@ -143,6 +145,25 @@ class ApiTestCase(unittest.TestCase):
                     client.post("/api/v1/predict", json=body).status_code, 404
                 )
 
+    def test_both_prediction_endpoints_reject_non_finite_pixels(self):
+        with self.client() as client:
+            for token in ("NaN", "Infinity", "-Infinity", "1e400"):
+                pixels = ",".join([token] + ["0"] * 63)
+                for endpoint, model in (
+                    ("predict", '"model_id":"knn",'), ("compare", "")
+                ):
+                    with self.subTest(endpoint=endpoint, token=token):
+                        response = client.post(
+                            f"/api/v1/{endpoint}",
+                            content=f'{{{model}"values":[{pixels}]}}',
+                            headers={"Content-Type": "application/json"},
+                        )
+                        self.assertEqual(response.status_code, 422)
+                        errors = response.json()["detail"]
+                        self.assertTrue(
+                            any("values" in error["loc"] for error in errors)
+                        )
+
     def test_compare_runs_all_models(self):
         with self.client() as client:
             response = client.post(
@@ -207,6 +228,40 @@ class MissingModelTestCase(unittest.TestCase):
             with TestClient(create_app(store)) as client:
                 response = client.get("/api/v1/metrics")
         self.assertEqual(response.status_code, 503)
+
+    def test_invalid_split_returns_503_without_disabling_models(self):
+        with TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "split_manifest.json"
+            manifest.write_text('{"dataset":"digits"}', encoding="utf-8")
+            with patch(
+                "backend.store.load_data_split",
+                side_effect=lambda: load_data_split(manifest),
+            ):
+                store = build_store(tmp, model_ids=("knn",))
+            with TestClient(create_app(store)) as client:
+                response = client.get("/api/v1/samples")
+                self.assertEqual(response.status_code, 503)
+                self.assertIn("测试样本", response.json()["detail"])
+                prediction = client.post(
+                    "/api/v1/predict", json={"model_id": "knn", "values": [0] * 64}
+                )
+                self.assertEqual(prediction.status_code, 200)
+
+    def test_invalid_metrics_files_return_503_with_detail(self):
+        with TemporaryDirectory() as tmp:
+            store = build_store(tmp, model_ids=(), with_metrics=False)
+            with TestClient(create_app(store)) as client:
+                for content in (b"{", b"\xff\x00", b"[]", b'{"accuracy":NaN}'):
+                    with self.subTest(content=content):
+                        store.metrics_path.write_bytes(content)
+                        response = client.get("/api/v1/metrics")
+                        self.assertEqual(response.status_code, 503)
+                        self.assertIn("指标文件", response.json()["detail"])
+                store.metrics_path.unlink()
+                store.metrics_path.mkdir()
+                response = client.get("/api/v1/metrics")
+                self.assertEqual(response.status_code, 503)
+                self.assertIn("指标文件", response.json()["detail"])
 
 
 if __name__ == "__main__":

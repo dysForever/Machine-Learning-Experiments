@@ -25,37 +25,54 @@ README.md      项目入口和运行说明
 | 用途 | 版本 |
 | --- | --- |
 | Python | 3.12（与 `src/requirements.txt` 中的 scikit-learn 版本配套） |
-| Node.js | 20 及以上，仅前端开发与构建需要 |
+| Node.js | 20.x（至少 20.19）或 22.12 及以上，仅前端开发与构建需要 |
 | pnpm | 与 Node 配套的当前版本 |
 
 模型由 joblib 保存，**训练与服务必须使用同一套 scikit-learn、numpy 版本**，否则可能出现加载告警或预测不一致。
 
 ## 安装依赖
 
+先在仓库根目录创建并激活 Python 环境。
+
+Windows PowerShell：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+macOS / Linux：
+
 ```bash
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
 source .venv/bin/activate
+```
 
+在已激活的环境中安装依赖。以下命令适用于两个平台。
+
+```bash
 python -m pip install -r src/requirements.txt
 python -m pip install -r src/requirements-dev.txt   # 只在运行接口测试时需要
 
 cd src/frontend
-pnpm install
+pnpm install --frozen-lockfile
+cd ../..
 ```
 
 ## 训练与生成结果（离线，一次即可）
 
 在仓库根目录执行，训练和评估只在此处发生，后端不重新训练：
 
-```bash
-# Windows PowerShell
+Windows PowerShell：
+
+```powershell
 $env:PYTHONPATH = "src"
 python -m ml.run_experiment
+```
 
-# macOS / Linux
+macOS / Linux：
+
+```bash
 PYTHONPATH=src python -m ml.run_experiment
 ```
 
@@ -70,10 +87,17 @@ data/split_manifest.json          固定划分的行索引
 
 ### C 组四模型自测（可选）
 
-```bash
-# Windows PowerShell
+Windows PowerShell：
+
+```powershell
 $env:PYTHONPATH = "src"
 python -m ml.run_c
+```
+
+macOS / Linux：
+
+```bash
+PYTHONPATH=src python -m ml.run_c
 ```
 
 C 组自测复用同一套公共工厂、固定划分和评估工具，产物写入 `result/group_c/`
@@ -84,12 +108,24 @@ C 组自测复用同一套公共工厂、固定划分和评估工具，产物写
 
 ### 方式一：开发模式（前后端分离）
 
-```bash
-# 终端 1：后端
+终端 1 从仓库根目录启动后端，使用已激活的 Python 环境。
+
+Windows PowerShell：
+
+```powershell
 $env:PYTHONPATH = "src"
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
 
-# 终端 2：前端
+macOS / Linux：
+
+```bash
+PYTHONPATH=src python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+终端 2 从仓库根目录启动前端。
+
+```bash
 cd src/frontend
 pnpm dev
 ```
@@ -98,22 +134,44 @@ pnpm dev
 
 ### 方式二：单端口演示（构建后由后端托管）
 
+从仓库根目录构建前端。
+
 ```bash
 cd src/frontend
 pnpm build          # 生成 src/frontend/dist
-
 cd ../..
+```
+
+回到仓库根目录后，启动后端。
+
+Windows PowerShell：
+
+```powershell
 $env:PYTHONPATH = "src"
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+macOS / Linux：
+
+```bash
+PYTHONPATH=src python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
 打开 <http://127.0.0.1:8000>。后端启动时自动加载 `result/models/` 下已训练模型，重启无需重新训练。
 
 ## 测试
 
-```bash
+Windows PowerShell：
+
+```powershell
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
+```
+
+macOS / Linux：
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
 接口检查使用临时目录中的小型模型，不依赖本地训练产物；模型与实验检查会重新训练并核对指标。
